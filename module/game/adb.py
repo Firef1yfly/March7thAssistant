@@ -140,7 +140,8 @@ class AdbGameController(GameControllerBase):
             return tuple(self._events)
 
     def _validated_tap_ms(self):
-        if get_ui_profile(self.cfg).name != "touch_720":
+        from module.config.platform import is_mobile
+        if get_ui_profile(self.cfg).name != "touch_720" and not is_mobile():
             raise AdbError("ui_profile", tr("ADB 后端需要设置 ui_profile: touch_720"))
         tap_ms = self.cfg.adb_tap_ms
         if tap_ms is not None and (type(tap_ms) is not int or not 1 <= tap_ms <= 10000):

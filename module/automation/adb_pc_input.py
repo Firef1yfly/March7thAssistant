@@ -33,7 +33,7 @@ class AdbPCInput(InputBase):
 
     reports_dispatch = True
 
-    def __init__(self, game, logger):
+    def __init__(self, game, logger=None):
         self.game = game
         self.logger = logger
         self._lock = threading.RLock()
@@ -42,6 +42,14 @@ class AdbPCInput(InputBase):
         self._move_pressed: set[str] = set()
         self._button_pressed: str | None = None
         self._templates = {}
+
+    def _log_debug(self, message) -> None:
+        if self.logger is not None:
+            self.logger.debug(message)
+
+    def _log_warning(self, message) -> None:
+        if self.logger is not None:
+            self.logger.warning(message)
 
     # ---------- 基础触控 ----------
 
@@ -103,7 +111,7 @@ class AdbPCInput(InputBase):
         self._cursor = (x, y)
         if not self.tap(x, y):
             return False
-        self.logger.debug(f"触控点击 ({x}, {y})")
+        self._log_debug(f"触控点击 ({x}, {y})")
         return True
 
     def mouse_down(self, x, y):
@@ -111,13 +119,13 @@ class AdbPCInput(InputBase):
             return False
         self._cursor = (x, y)
         self._mouse_pressed = True
-        self.logger.debug(f"触控按下 ({x}, {y})")
+        self._log_debug(f"触控按下 ({x}, {y})")
         return True
 
     def mouse_up(self):
         released = self._touch(TouchPhase.ENDED, *self._cursor, CONTACT_TAP)
         self._mouse_pressed = False
-        self.logger.debug("触控抬起")
+        self._log_debug("触控抬起")
         return released
 
     def mouse_move(self, x, y):
@@ -143,7 +151,7 @@ class AdbPCInput(InputBase):
                               hold_end=max(0.1, end_pause)):
                 return False
         self._cursor = (end_x, end_y)
-        self.logger.debug(f"触控拖动 ({start_x}, {start_y}) -> ({end_x}, {end_y})")
+        self._log_debug(f"触控拖动 ({start_x}, {start_y}) -> ({end_x}, {end_y})")
         return True
 
     def mouse_scroll(self, count, direction=-1, pause=True):
@@ -176,7 +184,7 @@ class AdbPCInput(InputBase):
             # 结束时停顿一下再抬起 避免列表惯性继续滚动
             if not self.swipe(start, end, duration=0.4 + 0.02 * count, hold_end=0.3):
                 return False
-            self.logger.debug(f"触控滚动 {count} 次 方向 {direction} {start} -> {end}")
+            self._log_debug(f"触控滚动 {count} 次 方向 {direction} {start} -> {end}")
             if total <= 0:
                 break
         if pause:
@@ -234,7 +242,7 @@ class AdbPCInput(InputBase):
                 part = cv2.cvtColor(screen[y:y + h, x:x + w], cv2.COLOR_BGR2RGB)
                 result = ocr.recognize_single_line(part)
                 if result and rule["text"] in result[0]:
-                    self.logger.debug(f"左键 → {rule['text']} {rule['tap']}")
+                    self._log_debug(f"左键 → {rule['text']} {rule['tap']}")
                     target = rule["tap"]
                     break
         self._press_button(target, wait_time)
@@ -269,10 +277,10 @@ class AdbPCInput(InputBase):
         else:
             target = self._key_target(key)
             if target is None:
-                self.logger.warning(f"移动端没有按键 {key} 对应的按钮 已忽略")
+                self._log_warning(f"移动端没有按键 {key} 对应的按钮 已忽略")
                 return
             self._press_button(target, min(wait_time, 0.3))
-        self.logger.debug(f"按键 {key}")
+        self._log_debug(f"按键 {key}")
 
     def secretly_press_key(self, key, wait_time=0.2):
         key = self._normalize_key(key)
@@ -291,7 +299,7 @@ class AdbPCInput(InputBase):
             return
         target = self._key_target(key)
         if target is None:
-            self.logger.debug(f"移动端没有按键 {key} 对应的按钮 已忽略")
+            self._log_debug(f"移动端没有按键 {key} 对应的按钮 已忽略")
             return
         point = self._button_point(target)
         if point is not None:
@@ -342,7 +350,7 @@ class AdbPCInput(InputBase):
             return target
         point = profile()["touch"].get(target)
         if point is None:
-            self.logger.warning(f"移动端触控布局缺少按钮 {target}")
+            self._log_warning(f"移动端触控布局缺少按钮 {target}")
         return point
 
     def _press_button(self, target, press_time: float = 0.1) -> None:
@@ -406,12 +414,12 @@ class AdbPCInput(InputBase):
                 else:
                     pos = self._match(screen, item["template"], item["region"], item.get("threshold", 0.8))
                 if pos is not None:
-                    self.logger.debug(f"Esc → 点击 {item.get('template') or item['text']} {pos}")
+                    self._log_debug(f"Esc → 点击 {item.get('template') or item['text']} {pos}")
                     self.tap(*pos)
                     return
         fallback = profile()["touch"].get("back_fallback")
         if fallback:
-            self.logger.debug(f"Esc → 未识别到返回按钮 点击默认位置 {fallback}")
+            self._log_debug(f"Esc → 未识别到返回按钮 点击默认位置 {fallback}")
             self.tap(*fallback)
 
     # ---------- 文字 ----------

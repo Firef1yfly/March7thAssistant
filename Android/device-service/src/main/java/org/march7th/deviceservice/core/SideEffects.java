@@ -53,6 +53,8 @@ final class SideEffects {
         void wakeUp() throws ReflectiveOperationException;
         boolean injectWakeupKey() throws CommandException;
         PanelPower panelPower() throws ReflectiveOperationException;
+        void acquirePanelOffWakeLock() throws ReflectiveOperationException;
+        void releasePanelOffWakeLock();
         void sleepMs(long ms) throws InterruptedException;
     }
 
@@ -104,6 +106,19 @@ final class SideEffects {
         }
 
         @Override
+        public void acquirePanelOffWakeLock() throws ReflectiveOperationException {
+            android.content.Context context = (android.content.Context)
+                    SystemContext.resolve(android.os.Build.VERSION.SDK_INT,
+                            SideEffects.class.getClassLoader(), step -> {});
+            SystemApis.acquirePanelOffWakeLock(context);
+        }
+
+        @Override
+        public void releasePanelOffWakeLock() {
+            SystemApis.releasePanelOffWakeLock();
+        }
+
+        @Override
         public void sleepMs(long ms) throws InterruptedException {
             Thread.sleep(ms);
         }
@@ -121,6 +136,7 @@ final class SideEffects {
 
     private boolean panelOff;
     private boolean panelRestorePending;
+    private boolean panelOffWakeLockHeld;
     private PanelPower panelPower;
     private boolean keepAwakeRequested;
     private Thread keepAwake;
@@ -221,6 +237,17 @@ final class SideEffects {
         if (on) {
             panelRestorePending = false;
             forgetCleanup("panel 0");
+            if (panelOffWakeLockHeld) {
+                platform.releasePanelOffWakeLock();
+                panelOffWakeLockHeld = false;
+            }
+        } else {
+            try {
+                platform.acquirePanelOffWakeLock();
+                panelOffWakeLockHeld = true;
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                Logger.w("cannot acquire panel-off wake lock: " + Logger.describe(e));
+            }
         }
         updateKeepAwake();
         Logger.i("panel power " + (on ? "restored" : "off, keeping the system awake"));
@@ -300,6 +327,10 @@ final class SideEffects {
             keepAwakeRequested = false;
             pendingWakeTrigger = null;
             stopKeepAwake();
+            if (panelOffWakeLockHeld) {
+                platform.releasePanelOffWakeLock();
+                panelOffWakeLockHeld = false;
+            }
         }
     }
 

@@ -117,6 +117,14 @@ public class SideEffectsTest {
         }
 
         @Override
+        public void acquirePanelOffWakeLock() {
+        }
+
+        @Override
+        public void releasePanelOffWakeLock() {
+        }
+
+        @Override
         public void sleepMs(long ms) {
             now += ms;
         }

@@ -28,6 +28,19 @@ _TEMPLATES = {
     "monthly_card_reward": (587, 298, 693, 417),
     "monthly_card_prompt": (548, 663, 733, 710),
 }
+# adb + pc_1080 移动端桌面界面：1920x1080 下的真实启动按钮区域（真机实测）。
+_TEMPLATES_MOBILE_DESKTOP = {
+    "click_enter": (820, 940, 1100, 1060),
+    "start_game": (820, 720, 1100, 840),
+    "monthly_card_claim": (1000, 460, 1190, 760),
+    "monthly_card_reward": (880, 450, 1040, 630),
+    "monthly_card_prompt": (820, 990, 1100, 1065),
+}
+
+
+def _templates():
+    from module.config.platform import is_mobile
+    return _TEMPLATES_MOBILE_DESKTOP if is_mobile() else _TEMPLATES
 _TITLE_PROBES = (
     ("click_enter", ("点击进入", "點擊進入")),
     ("start_game", ("开始游戏", "開始遊戲")),
@@ -101,19 +114,35 @@ _FREEZE_RESCUE_CAPTURE_SECONDS = 5.0
 
 
 def _load_template(name):
-    path = Path("assets/touch_720/images/screen") / f"{name}.png"
-    template = ImageUtils.read_image(path)
+    from module.config.platform import is_mobile
+    from module import mobile
+    path = (Path("assets/images/screen") if name == "click_enter" else Path("assets/touch_720/images/screen")) / f"{name}.png"
+    if is_mobile():
+        from module import mobile as _mobile
+        template = _mobile.read_template(str(path), scale=1.25)
+    else:
+        template = ImageUtils.read_image(path)
     if template is None:
         raise AdbError("template_missing", tr("无法读取 ADB 启动所需的触屏素材：{path}").format(path=path))
     return template
 
 
 def _match(image, name, template):
-    x, y, right, bottom = _TEMPLATES[name]
+    rect = _templates()[name]
+    x, y, right, bottom = rect
     crop = cv2.cvtColor(np.asarray(image.crop((x, y, right, bottom))), cv2.COLOR_RGB2BGR)
-    score, (left, top) = ImageUtils.scale_and_match_template(crop, template)
-    log.debug(f"ADB 启动模板 {name} 区域={_TEMPLATES[name]} 相似度={score:.3f} 阈值=0.90")
-    if score < 0.90:
+    from module.config.platform import is_mobile
+    if is_mobile():
+        from module import mobile
+        template_path = (Path("assets/images/screen") if name == "click_enter" else Path("assets/touch_720/images/screen")) / f"{name}.png"
+        # 安卓 1920x1080 虚拟屏实测：PC 模板 1.25 倍 TM_CCOEFF_NORMED 得分 0.83+
+        score, (left, top) = ImageUtils.scale_and_match_template(crop, template)
+        threshold = mobile.template_threshold(str(template_path), 0.78, False, 1.25)
+    else:
+        score, (left, top) = ImageUtils.scale_and_match_template(crop, template)
+        threshold = 0.90
+    log.debug(f"ADB 启动模板 {name} 区域={rect} 相似度={score:.3f} 阈值={threshold}")
+    if score < threshold:
         return None
     height, width = template.shape[:2]
     return x + left + width // 2, y + top + height // 2
@@ -237,7 +266,7 @@ def _probe_degraded_title(image, templates):
     from module.ocr import ocr
 
     for name, targets in _TITLE_PROBES:
-        crop_pil = image.crop(_TEMPLATES[name])
+        crop_pil = image.crop(_templates()[name])
         crop_bgr = cv2.cvtColor(np.asarray(crop_pil), cv2.COLOR_RGB2BGR)
         gray = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2GRAY)
         if float(gray.std()) < _TITLE_DEGRADED_MIN_STD:

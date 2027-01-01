@@ -5,6 +5,8 @@ import android.content.ComponentName;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Process;
+import android.content.Context;
+import android.os.PowerManager;
 import android.os.SystemClock;
 
 import org.json.JSONException;
@@ -460,6 +462,32 @@ final class SystemApis {
     }
 
     /** 系统是否处于唤醒（可交互）状态。只关面板不改变这个状态。 */
+    private static PowerManager.WakeLock panelOffWakeLock;
+
+    /** 面板关闭时持 PARTIAL_WAKE_LOCK，让 CPU 与虚拟屏持续工作而系统不去重新点亮屏幕。 */
+    static synchronized void acquirePanelOffWakeLock(Context context) {
+        if (panelOffWakeLock != null) {
+            return;
+        }
+        PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (pm == null) {
+            throw new IllegalStateException("power service unavailable");
+        }
+        panelOffWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "m7a:panel-off");
+        panelOffWakeLock.setReferenceCounted(false);
+        panelOffWakeLock.acquire();
+    }
+
+    static synchronized void releasePanelOffWakeLock() {
+        if (panelOffWakeLock != null) {
+            try {
+                panelOffWakeLock.release();
+            } catch (RuntimeException ignored) {
+            }
+            panelOffWakeLock = null;
+        }
+    }
+
     static boolean interactive() throws ReflectiveOperationException {
         return (Boolean) method("android.os.IPowerManager", "isInteractive").invoke(powerManager());
     }

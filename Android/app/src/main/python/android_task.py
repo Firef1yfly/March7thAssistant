@@ -80,8 +80,24 @@ WEBCLOUD_PROGRESS_KEYS = (
     "apocalyptic_timestamp",
 )
 # 手机上固定的配置。game_optimization_enable 只用来放行自动战斗检测。
-# M7A_ADB_PC_UI=1 时启用 adb + pc_1080 实验模式（移动端桌面 UI 复用 pc_1080 任务）。
-_ADB_PC_UI = os.environ.get("M7A_ADB_PC_UI", "").lower() in ("1", "true", "yes")
+def _adb_pc_ui_enabled():
+    """实验性 adb + pc_1080 桌面界面适配开关：环境变量或 App 的 m7a-env.xml。"""
+    if os.environ.get("M7A_ADB_PC_UI", "").lower() in ("1", "true", "yes"):
+        return True
+    try:
+        import re
+        for base in ("/data/data/top.m7a", "/data/user/0/top.m7a"):
+            pref = os.path.join(base, "shared_prefs", "m7a-env.xml")
+            if os.path.isfile(pref):
+                with open(pref, "r", encoding="utf-8") as handle:
+                    return bool(re.search(r'<boolean name="adb_pc_ui" value="true"', handle.read()))
+    except OSError:
+        pass
+    return False
+
+
+# 启用 adb + pc_1080 实验模式（移动端桌面 UI 复用 pc_1080 任务）。
+_ADB_PC_UI = _adb_pc_ui_enabled()
 FIXED_SETTINGS = {
     "control_backend": "adb",
     "ui_profile": "pc_1080" if _ADB_PC_UI else "touch_720",
