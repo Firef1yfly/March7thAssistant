@@ -153,8 +153,8 @@ back_buttons:
 # assets/mobile/images/ 下同路径的图片会替换 PC 模板 默认不缩放
 #   icon + badge: 带红点的模板 先找 icon 再检查 icon 左上角为原点的 badge 区域 [x, y, w, h] 里有没有红点
 templates:
-  "./assets/images/screen/guide/enter_guide5.png": {scale: 1.05, threshold: 0.42}
-  "./assets/images/screen/guide/guide5.png": {scale: 1.2, threshold: 0.46}
+  "./assets/images/share/menu/guide.png": {scale: 1.25, threshold: 0.72}   # 手机菜单「指南」图标（1.0倍会误命中其他图标）
+  "./assets/images/screen/guide/enter_guide5.png": {scale: 0.8, threshold: 0.45}
   "./assets/images/screen/click_enter.png": {scale: 1.25, threshold: 0.78}
   # 角色头像 非目标头像的掩码相关系数最高约 0.65
   "./assets/images/share/character/": {scale: 1.25, threshold: 0.85}
@@ -229,7 +229,7 @@ crops:
   "966,954,176,60": [750, 955, 190, 65]       # 副本配队 「支援」按钮（移动端在快速编队左边）
   "157,22,300,81": [380, 55, 320, 60]         # 支援列表 顶部「支援角色」页签
   "157,22,276,81": [380, 55, 320, 60]
-  "231,420,450,536": [175, 400, 470, 600]     # 逐光捡金 左侧玩法列表（忘却之庭 虚构叙事）
+  "231,420,450,536": [60, 360, 260, 560]     # 逐光捡金 左侧玩法列表（忘却之庭 虚构叙事）
   "480,108,480,648": [800, 150, 300, 720]     # 虚构叙事 增益效果选择弹窗（移动端卡片在右侧 x≈952）
   "689,285,970,474": [660, 260, 1100, 700]    # 逐光捡金 右侧当期信息（名称 星数 传送 虚构叙事的星数在下半部分）
   "540,406,1156,516": [300, 350, 1400, 450]   # 忘却之庭 关卡编号（右边留出星星的位置）
