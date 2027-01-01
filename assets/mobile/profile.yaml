@@ -153,8 +153,8 @@ back_buttons:
 # assets/mobile/images/ 下同路径的图片会替换 PC 模板 默认不缩放
 #   icon + badge: 带红点的模板 先找 icon 再检查 icon 左上角为原点的 badge 区域 [x, y, w, h] 里有没有红点
 templates:
-  "./assets/images/share/menu/guide.png": {scale: 1.25, threshold: 0.72}   # 手机菜单「指南」图标（1.0倍会误命中其他图标）
-  "./assets/images/screen/guide/enter_guide5.png": {scale: 0.8, threshold: 0.45}
+  "./assets/images/share/menu/guide.png": {scale: 1.0, threshold: 0.85}   # 安卓专用「指南」图标模板
+  "./assets/images/screen/guide/enter_guide5.png": {scale: 1.0, threshold: 0.85}   # 安卓专用「指南」页签模板
   "./assets/images/screen/click_enter.png": {scale: 1.25, threshold: 0.78}
   # 角色头像 非目标头像的掩码相关系数最高约 0.65
   "./assets/images/share/character/": {scale: 1.25, threshold: 0.85}
@@ -199,7 +199,7 @@ templates:
 # PC 裁剪区域 → 移动端裁剪区域（标准像素 "x,y,w,h": [x, y, w, h]）
 crops:
   # 手机菜单 → 星际和平指南-旷宇纷争（安卓 1920x1080 实测坐标）
-  "1264,286,546,746": [1110, 250, 660, 790]
+  "1264,286,546,746": [1110, 860, 190, 170]
   "1264.0/1920,286.0/1080,546.0/1920,746.0/1080": [1110, 250, 660, 790]
   "1846,253,43,37": [1830, 316, 52, 50]   # 手机菜单右侧 邮件
   "1263,52,642,982": [1100, 20, 820, 1050]    # 手机菜单 奖励红点检测区域
