@@ -153,8 +153,8 @@ back_buttons:
 # assets/mobile/images/ 下同路径的图片会替换 PC 模板 默认不缩放
 #   icon + badge: 带红点的模板 先找 icon 再检查 icon 左上角为原点的 badge 区域 [x, y, w, h] 里有没有红点
 templates:
-  "./assets/images/share/menu/guide.png": {scale: 1.0, threshold: 0.85}   # 安卓专用「指南」图标模板
-  "./assets/images/screen/guide/enter_guide5.png": {scale: 1.0, threshold: 0.85}   # 安卓专用「指南」页签模板
+  "./assets/images/share/menu/guide.png": {scale: 1.25, threshold: 0.72}   # 收紧 crop [1110,860,190,170] 内实测 0.757，负样本 0.31
+  "./assets/images/screen/guide/enter_guide5.png": {scale: 1.05, threshold: 0.75}
   "./assets/images/screen/click_enter.png": {scale: 1.25, threshold: 0.78}
   # 角色头像 非目标头像的掩码相关系数最高约 0.65
   "./assets/images/share/character/": {scale: 1.25, threshold: 0.85}
