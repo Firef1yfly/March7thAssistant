@@ -1732,6 +1732,9 @@ class TaskController private constructor(private val context: Context) {
                 "ko" -> "ko_KR"
                 else -> "en_US"
             }
+            // 实验性 adb + pc_1080 桌面界面适配开关，供 android_task.py 读取。
+            Python.getInstance().getModule("os")?.get("environ")?.callAttr(
+                "__setitem__", "M7A_ADB_PC_UI", if (envPrefs.getBoolean("adb_pc_ui", false)) "1" else "0")
             val config = snapshot.config
             val settings = Json.encode(config.toSettings(catalog))
             val result = if (config.runMode == RunMode.WEBVIEW_CLOUD) {
@@ -2157,8 +2160,6 @@ class TaskController private constructor(private val context: Context) {
             }
             Python.start(AndroidPlatform(context))
         }
-        // 实验性 adb + pc_1080 桌面界面适配开关，供 android_task.py 读取。
-        val envPrefs = context.getSharedPreferences("m7a-env", Context.MODE_PRIVATE)
         return workspace
     }
 

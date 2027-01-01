@@ -10,7 +10,7 @@ fun plannedSteps(task: TaskId, config: TaskConfig, today: Int): List<StepResult>
         if (enabled && startDay == null) StepStatus.PENDING else StepStatus.DISABLED,
         startDay = startDay,
     )
-    val webCloud = config.runMode == RunMode.WEBVIEW_CLOUD
+    val webCloud = config.runMode == RunMode.WEBVIEW_CLOUD || (adbPcUiEnabled && config.runMode == RunMode.ADB)
     // 不补做也不领取时，每日实训只记一条日志就结束。
     val daily = config.dailyEnable || (config.rewardEnable && config.quest)
     val activity = config.activityEnable && (
