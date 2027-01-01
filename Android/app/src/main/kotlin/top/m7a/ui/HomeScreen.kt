@@ -84,6 +84,7 @@ import top.m7a.handOff
 import top.m7a.homeEvent
 import top.m7a.idle
 import top.m7a.isSupportedIn
+import top.m7a.isSupportedNow
 import top.m7a.parseGameExitDetails
 import top.m7a.plannedSteps
 import top.m7a.progress
@@ -678,7 +679,7 @@ private fun HomeTaskDialog(
                     tr(R.string.home_task_dialog_body), Modifier.padding(bottom = 8.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                for (task in HOME_TASKS.filter { it.isSupportedIn(mode) }) {
+                for (task in HOME_TASKS.filter { it.isSupportedNow(mode) }) {
                     Row(
                         Modifier
                             .fillMaxWidth()

@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +50,7 @@ import kotlinx.coroutines.delay
 import top.m7a.CatalogItem
 import top.m7a.R
 import top.m7a.RunMode
+import top.m7a.adbPcUiEnabled
 import top.m7a.TaskConfig
 import top.m7a.TaskState
 
@@ -186,6 +188,7 @@ internal fun SettingsScreen(
     var compatOffConfirm by rememberSaveable { mutableStateOf(false) }
     val config = state.config
     val web = config.runMode == RunMode.WEBVIEW_CLOUD
+    var adbPcUi by rememberSaveable { mutableStateOf(adbPcUiEnabled) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -196,6 +199,7 @@ internal fun SettingsScreen(
         SectionLabel(tr(R.string.settings_game))
         PanelCard(padding = PaddingValues(0.dp)) {
             // 运行方式和游戏客户端合成一项，点进去五选一。
+            val context = LocalContext.current
             SettingRow(
                 tr(R.string.game_choice),
                 icon = config.gameChoice.icon,
@@ -203,6 +207,22 @@ internal fun SettingsScreen(
                 summary = gameChoiceSummary(state, device.webLoginRemembered),
                 onClick = { navigator.open(SubPage.RUN_MODE) },
             )
+            if (!web && config.gameClient.available) {
+                RowDivider()
+                SwitchRow(
+                    "ADB 桌面界面适配（实验）",
+                    adbPcUi,
+                    { on ->
+                        adbPcUi = on
+                        adbPcUiEnabled = on
+                        context.getSharedPreferences("m7a-env", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("adb_pc_ui", on).apply()
+                    },
+                    icon = M7Icons.Game,
+                    summary = "本地客户端复用电脑版界面，开放货币战争与差分宇宙",
+                    enabled = !state.busy,
+                )
+            }
             if (web || config.gameClient.cloud) {
                 RowDivider()
                 SwitchRow(

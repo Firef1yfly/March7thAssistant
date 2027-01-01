@@ -13,6 +13,7 @@ import top.m7a.TaskConfig
 import top.m7a.TaskId
 import top.m7a.TaskState
 import top.m7a.isSupportedIn
+import top.m7a.isSupportedNow
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -41,7 +42,7 @@ internal enum class TaskPage(val title: Int, val tasks: List<TaskId>) {
     fun availableIn(mode: RunMode): Boolean = when (this) {
         REWARDS -> true
         ACTIVITY, ASSETS -> mode == RunMode.WEBVIEW_CLOUD
-        else -> tasks.any { it.isSupportedIn(mode) }
+        else -> tasks.any { it.isSupportedNow(mode) }
     }
 }
 
@@ -66,7 +67,7 @@ internal val HOME_TASKS = listOf(TaskId.ROUTINE, TaskId.MAIN, TaskId.DAILY, Task
 
 /** 实际的首页任务：没设过、不在可选范围或当前运行方式不支持时用日常。 */
 internal fun homeTaskFor(saved: TaskId?, mode: RunMode): TaskId =
-    saved?.takeIf { it in HOME_TASKS && it.isSupportedIn(mode) } ?: TaskId.ROUTINE
+    saved?.takeIf { it in HOME_TASKS && it.isSupportedNow(mode) } ?: TaskId.ROUTINE
 
 /** Python 交回的完成时间戳键名，见 PROGRESS_TIMESTAMP_KEYS。 */
 internal object Stamp {

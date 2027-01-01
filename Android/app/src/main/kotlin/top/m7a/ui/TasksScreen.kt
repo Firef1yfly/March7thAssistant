@@ -34,6 +34,7 @@ import top.m7a.R
 import top.m7a.RunMode
 import top.m7a.TaskId
 import top.m7a.TaskState
+import top.m7a.adbPcUiEnabled
 import top.m7a.hasNewEvent
 import top.m7a.plannedSteps
 import java.time.LocalDate
@@ -101,7 +102,7 @@ private fun RegularTaskList(state: TaskState, catalog: () -> Catalog, device: De
             }
         }
     }
-    if (mode == RunMode.ADB) {
+    if (mode == RunMode.ADB && !adbPcUiEnabled) {
         Notice(tr(R.string.tasks_more_in_web))
     }
 }

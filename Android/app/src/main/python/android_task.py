@@ -80,14 +80,29 @@ WEBCLOUD_PROGRESS_KEYS = (
     "apocalyptic_timestamp",
 )
 # 手机上固定的配置。game_optimization_enable 只用来放行自动战斗检测。
+# M7A_ADB_PC_UI=1 时启用 adb + pc_1080 实验模式（移动端桌面 UI 复用 pc_1080 任务）。
+_ADB_PC_UI = os.environ.get("M7A_ADB_PC_UI", "").lower() in ("1", "true", "yes")
 FIXED_SETTINGS = {
     "control_backend": "adb",
-    "ui_profile": "touch_720",
+    "ui_profile": "pc_1080" if _ADB_PC_UI else "touch_720",
     "notification_enable": False,
     "game_optimization_enable": True,
 }
+FRAME_SIZE = (1920, 1080) if _ADB_PC_UI else (1280, 720)
+WEB_FRAME_SIZE = FRAME_SIZE
 RUN_MODE_ADB = "ADB"
 RUN_MODE_WEBVIEW_CLOUD = "WEBVIEW_CLOUD"
+# adb + pc_1080 桌面界面适配下，安卓本地客户端可执行的桌面任务入口。
+ADB_PC_UI_TASKS = {
+    "CURRENCY_WARS": ("tasks.weekly.currency_wars", "CurrencyWars"),
+    "CURRENCY_WARS_LOOP": ("tasks.weekly.currency_wars", "CurrencyWars"),
+    "DIVERGENT": ("tasks.weekly.divergent_universe", "DivergentUniverse"),
+    "DIVERGENT_LOOP": ("tasks.weekly.divergent_universe", "DivergentUniverse"),
+    "FORGOTTEN_HALL": ("tasks.challenge.memoryofchaos", "MemoryOfChaos"),
+    "PURE_FICTION": ("tasks.challenge.purefiction", "PureFiction"),
+    "APOCALYPTIC": ("tasks.challenge.apocalyptic", "Apocalyptic"),
+    "UNKNOWABLE": ("tasks.weekly.unknowable", "UnknowableDomain"),
+}
 # 网页云游戏支持的电脑版任务集合。
 WEBCLOUD_TASKS = frozenset({
     "MAIN",
@@ -119,8 +134,7 @@ WEBCLOUD_FIXED_SETTINGS = {
     "dreamland_skip_story": True,
     "cloud_game_login_timeout": 10,
 }
-# 虚拟屏的画面尺寸。出错时只保存整屏画面，局部截图不留。
-FRAME_SIZE = (1280, 720)
+# 虚拟屏的画面尺寸。出错时只保存整屏画面，局部截图不留（pc_1080 实验模式见上）。
 # 网页版 PC 云游戏的整屏画面尺寸。
 WEBCLOUD_FRAME_SIZE = (1920, 1080)
 _MISSING = object()
@@ -1646,7 +1660,12 @@ def run(workdir, token, sdk, version, model, is_emulator, task, settings, panel_
     try:
         if bridge.isCancelled():
             raise RunStopRequested()
-        module_name, entry = TASK_TARGETS[task]
+        desktop_entry = None
+        if _ADB_PC_UI and task in ADB_PC_UI_TASKS:
+            module_name, class_name = ADB_PC_UI_TASKS[task]
+            desktop_entry = (task, class_name)
+        else:
+            module_name, entry = TASK_TARGETS[task]
         values = build_settings(settings, run_mode=RUN_MODE_ADB)
         cfg.set_values(values)
         cloud = values.get("adb_game_client") == "cloud"
@@ -1677,7 +1696,20 @@ def run(workdir, token, sdk, version, model, is_emulator, task, settings, panel_
         from module.game.adb_transport import (
             AdbDevice, AdbEnvironment, AdbError, ServiceClient, check_service_hello, get_adb_game_client)
         from module.ocr import ocr
-        target = reduce(getattr, entry.split("."), importlib.import_module(module_name))
+        if desktop_entry is None:
+            target = reduce(getattr, entry.split("."), importlib.import_module(module_name))
+        else:
+            desktop_task, class_name = desktop_entry
+            impl = getattr(importlib.import_module(module_name), class_name)
+            def run_desktop(*, on_summary=None, _task=desktop_task, _impl=impl):
+                step = WEBCLOUD_SINGLE_STEPS.get(_task, _task)
+                report_step(step, "started")
+                result = _impl().start(loop=_task.endswith("_LOOP")) if _task in (
+                    "CURRENCY_WARS", "CURRENCY_WARS_LOOP") else _impl().start()
+                report_step(step, "failed" if result is False else "succeeded",
+                            on_summary() if on_summary else None)
+                return result
+            target = run_desktop
         # App 进程会连续执行多轮，培养目标读到的副本缓存在类上。每轮和电脑版一样重新读取。
         build_target = sys.modules.get("tasks.daily.buildtarget")
         if build_target is not None:
@@ -1703,7 +1735,9 @@ def run(workdir, token, sdk, version, model, is_emulator, task, settings, panel_
         controller.attach_virtual_session(environment, session, on_event=session.record_event)
         display_id = controller.prepare_display()
         bridge.displayReady(display_id)
-        log.info(f"已创建 1280×720 虚拟屏，display {display_id}")
+        from module.game.adb_transport import adb_resolution
+        width, height = adb_resolution()
+        log.info(f"已创建 {width}×{height} 虚拟屏，display {display_id}")
         if "keep_awake" in session.client.hello.get("features", ()):
             try:
                 keep_awake_result, _ = session.request("keep_awake", on=True)
@@ -1793,7 +1827,7 @@ def run(workdir, token, sdk, version, model, is_emulator, task, settings, panel_
         # 与 Windows 的触屏入口相同：返回值不是 False 就算成功。
         if task == "ROUTINE":
             succeeded = target(on_summary=keep_summary, on_step=report_step)
-        else:
+        elif desktop_entry is None:
             # Windows 的单任务入口不经过 run_steps，这里只在前后各报一次。
             step = SINGLE_STEPS[task]
             report_step(step, "started")
@@ -1803,6 +1837,8 @@ def run(workdir, token, sdk, version, model, is_emulator, task, settings, panel_
                 from module.game.adb_cloud import raise_if_cloud_floating_ball
                 raise_if_cloud_floating_ball(cfg, auto, logger=log, take_screenshot=True)
             report_step(step, "failed" if succeeded is False else "succeeded", summary)
+        else:
+            succeeded = target(on_summary=keep_summary)
         if bridge.isCancelled():
             return "stopped"
         if succeeded is False:

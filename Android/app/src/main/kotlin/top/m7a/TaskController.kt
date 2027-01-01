@@ -188,7 +188,7 @@ private fun TaskState.applyClientSelection(config: TaskConfig): TaskState {
             // 停在要用户自己处理的地方也只对网页版有用；专项任务页还留着记录，换回来能接着看。
             (config.runMode == RunMode.ADB && (errorCode?.startsWith("webview_") == true || handOff != null))
         )
-    val nextTask = if (task.isSupportedIn(config.runMode)) task else TaskId.ROUTINE
+    val nextTask = if (task.isSupportedNow(config.runMode)) task else TaskId.ROUTINE
     return if (resolvedMissingClient || resolvedModeSwitch) {
         copy(
             task = nextTask, config = config, phase = TaskPhase.IDLE, errorCode = null,
@@ -263,6 +263,11 @@ class TaskController private constructor(private val context: Context) {
         Thread(runnable, "m7a-webcloud-ctl").apply { isDaemon = true }
     }
     private val prefs = context.getSharedPreferences("task-options", Context.MODE_PRIVATE)
+    private val envPrefs = context.getSharedPreferences("m7a-env", Context.MODE_PRIVATE)
+
+    init {
+        adbPcUiEnabled = envPrefs.getBoolean("adb_pc_ui", false)
+    }
     private val usage = UsageTelemetry.get(context)
     private val access = DeviceAccess(context) { detail ->
         Log.d("M7ADevice", detail)
@@ -553,7 +558,7 @@ class TaskController private constructor(private val context: Context) {
 
     fun selectTask(task: TaskId): Boolean {
         if (state.value.busy) return false
-        if (!task.isSupportedIn(state.value.config.runMode)) return false
+        if (!task.isSupportedNow(state.value.config.runMode)) return false
         prefs.edit().putString(KEY_TASK, task.name).apply()
         stateData.update { it.copy(task = task) }
         return true
@@ -580,7 +585,7 @@ class TaskController private constructor(private val context: Context) {
     fun updateConfig(config: TaskConfig): Boolean {
         if (state.value.busy || !config.isValid) return false
         val previousTask = state.value.task
-        val nextTask = if (previousTask.isSupportedIn(config.runMode)) previousTask else TaskId.ROUTINE
+        val nextTask = if (previousTask.isSupportedNow(config.runMode)) previousTask else TaskId.ROUTINE
         val edit = prefs.edit().putString(KEY_CONFIG, config.encode())
         if (nextTask != previousTask) edit.putString(KEY_TASK, nextTask.name)
         edit.apply()
@@ -596,7 +601,7 @@ class TaskController private constructor(private val context: Context) {
         if (state.value.busy) return false
         val current = state.value
         val nextConfig = current.config.copy(runMode = mode)
-        val nextTask = if (current.task.isSupportedIn(mode)) current.task else TaskId.ROUTINE
+        val nextTask = if (current.task.isSupportedNow(mode)) current.task else TaskId.ROUTINE
         val edit = prefs.edit().putString(KEY_CONFIG, nextConfig.encode())
         if (nextTask != current.task) edit.putString(KEY_TASK, nextTask.name)
         edit.apply()
@@ -2152,6 +2157,8 @@ class TaskController private constructor(private val context: Context) {
             }
             Python.start(AndroidPlatform(context))
         }
+        // 实验性 adb + pc_1080 桌面界面适配开关，供 android_task.py 读取。
+        val envPrefs = context.getSharedPreferences("m7a-env", Context.MODE_PRIVATE)
         return workspace
     }
 

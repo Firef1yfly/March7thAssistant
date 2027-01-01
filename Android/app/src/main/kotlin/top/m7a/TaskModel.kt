@@ -21,6 +21,9 @@ enum class TaskId {
 /** 运行方式：ADB（现有 Shizuku/Root 虚拟屏触屏）或 WEBVIEW_CLOUD（内置系统 WebView 跑 PC 版云·星穹铁道）。 */
 enum class RunMode { ADB, WEBVIEW_CLOUD }
 
+/** 实验性 adb + pc_1080 桌面界面适配开关（默认关闭）。 */
+var adbPcUiEnabled: Boolean = false
+
 /** 系统 WebView 兼容性预检状态。 */
 enum class WebViewCheckStatus { UNCHECKED, CHECKING, READY, VERSION_TOO_LOW, UNSUPPORTED, INDETERMINATE }
 
@@ -41,6 +44,12 @@ fun TaskId.isSupportedIn(runMode: RunMode): Boolean = when (runMode) {
     RunMode.ADB -> this in ADB_TASKS
     RunMode.WEBVIEW_CLOUD -> this in WEBVIEW_CLOUD_TASKS
 }
+
+/** 实验性 adb + pc_1080 桌面界面适配开放的任务（需在「设置 → 用哪个游戏」打开开关）。 */
+fun TaskId.isSupportedIn(runMode: RunMode, adbPcUi: Boolean): Boolean =
+    if (adbPcUi && runMode == RunMode.ADB) this in WEBVIEW_CLOUD_TASKS else isSupportedIn(runMode)
+
+fun TaskId.isSupportedNow(runMode: RunMode): Boolean = isSupportedIn(runMode, adbPcUiEnabled)
 
 /**
  * typeName 对应共享配置的副本类型，声明顺序与 Windows 的副本清单相同。
