@@ -300,7 +300,7 @@ internal fun reportFields(runId: String, input: ReportInput): Map<String, Any?> 
     return fields
 }
 
-/** 服务端安卓 ADB 模式只收 1280×720 PNG，网页云游戏模式同时允许 1920×1080 PNG。只看文件头，不解码整张图。 */
+/** 支持 1280×720 与 1920×1080 PNG（含 ADB pc_1080 移动端桌面界面适配）。只看文件头，不解码整张图。 */
 internal fun isUploadableFrame(file: File, maxBytes: Long = MAX_PART_BYTES, allow1080p: Boolean = false): Boolean {
     if (!file.isFile || file.length() > maxBytes) return false
     return runCatching {
@@ -309,7 +309,7 @@ internal fun isUploadableFrame(file: File, maxBytes: Long = MAX_PART_BYTES, allo
         val size = ByteBuffer.wrap(header, 16, 8)
         val width = size.int
         val height = size.int
-        val validDimensions = (width == 1280 && height == 720) || (allow1080p && width == 1920 && height == 1080)
+        val validDimensions = (width == 1280 && height == 720) || (width == 1920 && height == 1080)
         header.copyOf(8).contentEquals(pngSignature) && header.decodeToString(12, 16) == "IHDR" && validDimensions
     }.getOrDefault(false)
 }

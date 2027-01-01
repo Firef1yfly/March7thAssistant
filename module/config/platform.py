@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
 
-from module.connection_values import configured_backend, configured_profile, is_touch_device
+from module.connection_values import configured_backend, configured_mobile_desktop, configured_profile, is_touch_device
 from module.config import cfg
 from module.config.config import _get_env_override
 from module.localization import tr
@@ -65,6 +65,7 @@ def read_game_connection_config(config):
     for key in ("control_backend", "cloud_game_enable", "ui_profile"):
         overridden, value = _get_env_override(key)
         connection[key] = value if overridden else values.get(key)
+    connection["mobile_desktop"] = configured_mobile_desktop(SimpleNamespace(**connection))
     return SimpleNamespace(**connection)
 
 
@@ -94,6 +95,11 @@ def get_control_backend(config=None) -> ControlBackend:
     if backend in CONTROL_BACKENDS:
         return backend
     raise InvalidGameConnection(tr("无效的 control_backend：{value}，可选值为 local、cloud、adb、playcover").format(value=backend))
+
+
+def is_mobile(config=None) -> bool:
+    """当前是否在操作移动端 UI（1920x1080 设计坐标的触屏界面）。"""
+    return configured_mobile_desktop(cfg if config is None else config)
 
 
 def get_ui_profile(config=None) -> UIProfile:

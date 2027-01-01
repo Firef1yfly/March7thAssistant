@@ -23,6 +23,13 @@ from module.game_clients import DEFAULT_GAME_CLIENT, GAME_CLIENTS, AdbGameClient
 
 GAME_PACKAGE = "com.miHoYo.hkrpg"
 RESOLUTION = (1280, 720)
+MOBILE_DESKTOP_RESOLUTION = (1920, 1080)
+
+
+def adb_resolution():
+    """ADB 虚拟屏分辨率：常规 touch_720 为 1280x720；pc_1080 移动端为 1920x1080。"""
+    from module.connection_values import adb_resolution as _adb_resolution
+    return _adb_resolution()
 PROTOCOL = 1
 SERVICE_VERSION = "0.1.1"
 DEFAULT_JAR = Path("assets/binary/m7a-device-service.jar")

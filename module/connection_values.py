@@ -1,6 +1,7 @@
 """Normalize stored backend/profile choices without loading a configuration instance."""
 
 import os
+import sys
 
 # 由控制器直接取帧、发送触摸的设备后端，界面固定为 touch_720，共用触屏任务流。
 # 设备端服务、云 App、剪贴板等安卓专有逻辑仍判断 backend == "adb"。
@@ -30,6 +31,8 @@ def configured_backend(config):
 
 
 def configured_profile(config):
+    if configured_mobile_desktop(config):
+        return "pc_1080"
     profile = getattr(config, "ui_profile", None)
     backend = getattr(config, "control_backend", None)
     if is_touch_device(backend) and profile in (None, "pc_1080"):
@@ -43,3 +46,23 @@ def build_target_supported(config, *, touch=None):
     if touch is None:
         touch = configured_profile(config) == "touch_720"
     return not touch or is_touch_device(configured_backend(config))
+
+
+def adb_resolution():
+    """ADB 虚拟屏分辨率：常规 touch_720 为 1280x720；pc_1080 移动端为 1920x1080。"""
+    return (1920, 1080) if configured_mobile_desktop(_mobile_config()) else (1280, 720)
+
+
+def _mobile_config():
+    from module.config import cfg
+    return cfg
+
+
+def configured_mobile_desktop(config):
+    """ADB + pc_1080：在安卓本地客户端上以 1920x1080 移动端 UI 复用 pc_1080 桌面任务。"""
+    forced = os.environ.get("M7A_ADB_PC_UI", "").lower() in ("1", "true", "yes")
+    return (
+        (sys.platform == "android" or forced)
+        and getattr(config, "control_backend", None) == "adb"
+        and getattr(config, "ui_profile", None) == "pc_1080"
+    )

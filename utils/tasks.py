@@ -95,6 +95,8 @@ def task_is_supported(task_id, config=None):
     if task_id in HOST_TASKS:
         return True
     if backend == "adb":
+        if get_ui_profile(config).name == "pc_1080":
+            return task_id in AVAILABLE_TASKS or task_id == "workflow"
         return task_id in TOUCH_ROUTINE_TASKS or task_id == "redemption"
     if backend == "playcover":
         # 兑换码依赖安卓设备端服务写入剪贴板，PlayCover 暂不支持。

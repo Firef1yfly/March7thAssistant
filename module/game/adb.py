@@ -11,7 +11,7 @@ from PIL import Image
 
 from module.config.platform import get_ui_profile
 from module.game.adb_transport import (
-    RESOLUTION, Adb, AdbEnvironment, AdbError, AdbService,
+    RESOLUTION, Adb, AdbEnvironment, AdbError, AdbService, adb_resolution,
     _probe_environment, get_adb_game_client, resolve_adb_path, resolve_adb_service_jar,
 )
 from module.game.base import FrameCapture, GameControllerBase
@@ -58,7 +58,7 @@ def _pixel_crop(crop):
     x, y, w, h = crop
     if not (0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1 and 0 < h <= 1):
         raise ValueError("无效的截图裁剪区域")
-    width, height = RESOLUTION
+    width, height = adb_resolution()
     left, top = int(x * width), int(y * height)
     right, bottom = min(width, int((x + w) * width)), min(height, int((y + h) * height))
     if right <= left or bottom <= top:
@@ -569,15 +569,15 @@ class AdbGameController(GameControllerBase):
                 use_display_zero = False
 
             if use_display_zero:
-                if sorted(environment.display_size) != sorted(RESOLUTION):
+                if sorted(environment.display_size) != sorted(adb_resolution()):
                     raise AdbError("emulator_resolution", tr(
                         "模拟器 display 0 当前为 {width}×{height}。请在模拟器设置中选择 1280×720 横屏后重试"
                     ).format(width=environment.display_size[0], height=environment.display_size[1]))
                 self._display_id = 0
             else:
-                response, _ = self._call("create_display", width=RESOLUTION[0], height=RESOLUTION[1], dpi=240)
+                response, _ = self._call("create_display", width=adb_resolution()[0], height=adb_resolution()[1], dpi=240)
                 self._display_id = response["display_id"]
-                self.log_debug(f"ADB 虚拟屏 display={self._display_id} size={RESOLUTION} dpi=240 "
+                self.log_debug(f"ADB 虚拟屏 display={self._display_id} size={adb_resolution()} dpi=240 "
                                f"device={self._service.client.hello.get('device')} diagnostic={response.get('diagnostic')}")
             return self._display_id
 
@@ -886,16 +886,23 @@ class AdbGameController(GameControllerBase):
                 self._reset_display()
 
     def get_resolution(self):
-        return RESOLUTION
+        return adb_resolution()
 
     def get_window_handle(self) -> int:
         return 0
 
+    def to_touch(self, x, y):
+        """1920x1080 设计坐标 → 当前虚拟屏实际坐标。"""
+        width, height = self.get_resolution()
+        return x * width / 1920, y * height / 1080
+
     def get_input_handler(self):
+        from module.config.platform import is_mobile
         from module.automation.adb_input import AdbInput
+        from module.automation.adb_pc_input import AdbPCInput
         with self._lock:
             if self._input is None:
-                self._input = AdbInput(self)
+                self._input = AdbPCInput(self) if is_mobile() else AdbInput(self)
             return self._input
 
     def copy(self, text: str):
@@ -1073,7 +1080,7 @@ class AdbGameController(GameControllerBase):
                     self._frame_health = VirtualFrameHealth()
                 now = time.monotonic()
                 deadline = min(value for value in (health_deadline, input_deadline.get(), now + 15) if value is not None)
-                full_frame = frame if pixels == (0, 0, *RESOLUTION) else False
+                full_frame = frame if pixels == (0, 0, *adb_resolution()) else False
                 focus_epoch = self._focus_recovery_epoch
                 self._frame_health.check(self, full_frame, now, deadline, startup=health_deadline is not None)
                 after_health = time.monotonic()
@@ -1096,7 +1103,7 @@ class AdbGameController(GameControllerBase):
                     or (self._failure is not None
                         and self._failure.code in {"disconnected", "invalid_response", "adb_server_restarted"})):
                 return False
-            pixels = (0, 0, *RESOLUTION)
+            pixels = (0, 0, *adb_resolution())
             if self._display_id == 0:
                 command = ("exec-out", "screencap", "-p")
                 if self._emulator_physical_display_id is not None:
@@ -1248,7 +1255,7 @@ class AdbGameController(GameControllerBase):
             ), frame_only=True)
         try:
             with Image.open(BytesIO(data)) as image:
-                if image.size != RESOLUTION:
+                if image.size != adb_resolution():
                     return None
                 x, y, w, h = pixels
                 return image.crop((x, y, x + w, y + h)).convert("RGB")
