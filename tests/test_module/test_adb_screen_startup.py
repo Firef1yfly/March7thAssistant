@@ -909,3 +909,57 @@ def test_persistent_bilibili_in_activity_privacy_prompt_fails_bounded(startup_ga
     assert failed.value.code == "manual_action_required"
     assert failed.value.manual_action is None
     assert len(game.inputs) == 3
+
+
+def test_wait_for_game_treats_divergent_in_game_title_as_ready_without_title_tap(startup_game, monkeypatch):
+    import module.ocr
+    from module.game.adb_ready import _IN_GAME_TITLE_CROP_PC
+
+    game = startup_game(state="stream", cloud_client=False)
+    textured = _textured_frame()
+
+    def capture_in_game(**_kwargs):
+        game.samples += 1
+        game.now += 0.05
+        return textured, (0, 0, 1280, 720), 1
+
+    game.controller.capture_frame = capture_in_game
+    monkeypatch.setattr(
+        module.ocr.ocr, "recognize_multi_lines",
+        lambda img: (
+            [([(0, 0), (80, 0), (80, 20), (0, 20)], ("选择祝福", 0.99))]
+             if getattr(img, "size", None) == (
+                 _IN_GAME_TITLE_CROP_PC[2] - _IN_GAME_TITLE_CROP_PC[0],
+                 _IN_GAME_TITLE_CROP_PC[3] - _IN_GAME_TITLE_CROP_PC[1],
+             ) else []
+        ),
+    )
+
+    ready = game.startup.wait_for_game(game.controller, 8)
+
+    assert ready == "in_game"
+    assert game.inputs == []
+
+
+def test_wait_for_game_does_not_treat_unrelated_ocr_as_in_game(startup_game, monkeypatch):
+    import module.ocr
+
+    game = startup_game(state="stream", cloud_client=False)
+    textured = _textured_frame()
+
+    def capture_unknown(**_kwargs):
+        game.samples += 1
+        game.now += 0.05
+        return textured, (0, 0, 1280, 720), 1
+
+    game.controller.capture_frame = capture_unknown
+    monkeypatch.setattr(
+        module.ocr.ocr, "recognize_multi_lines",
+        lambda _img: [([(0, 0), (80, 0), (80, 20), (0, 20)], ("积分奖励", 0.99))],
+    )
+
+    with pytest.raises(AdbError) as failed:
+        game.startup.wait_for_game(game.controller, 1)
+
+    assert failed.value.code == "game_start_timeout"
+    assert game.inputs == []

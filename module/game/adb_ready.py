@@ -103,6 +103,14 @@ _RESOURCE_PERCENT_RE = re.compile(r"\d{1,3}(?:\.\d+)?%")
 _RESOURCE_SPEED_RE = re.compile(r"(?i)\d+(?:\.\d+)?(?:kb|mb|gb)(?:/s)?")
 # 启动等待全量界面扫描节流间隔（每帧仍先做极轻量 main / 标题检测）。
 _FULL_SCREEN_SCAN_INTERVAL = 4.0
+# 差分宇宙局内标题（与 DivergentUniverse.check_title 同源）。未写入 screens.json，
+# 强杀重启后会直接回到这些页，全量界面扫描认不出，只能靠标题 OCR 判就绪。
+_IN_GAME_TITLE_TEXTS = (
+    "欢愉假面", "选择方程", "选择祝福", "选择奇物", "丢弃奇物", "奇物损毁",
+    "愿力满盈", "选择下一站", "事件", "选择站点卡", "存档管理", "混沌药箱", "人才管理阶段",
+)
+_IN_GAME_TITLE_CROP_PC = (96, 63, 238, 97)
+_IN_GAME_TITLE_OCR_CONFIDENCE = 0.65
 # 进程后台冻结监测与解冻有界抢救参数。
 _FREEZE_HEARTBEAT_INTERVAL = 2.0
 _FREEZE_GAP_THRESHOLD = 15.0
@@ -849,6 +857,71 @@ def _is_black_frame(image):
     return extrema[1] <= 16
 
 
+def _in_game_title_crop():
+    """返回差分宇宙局内标题的像素裁剪框 (left, top, right, bottom)。"""
+    from module.config.platform import is_mobile
+    from module import mobile
+
+    left, top, right, bottom = _IN_GAME_TITLE_CROP_PC
+    if not is_mobile():
+        return left, top, right, bottom
+    x, y, w, h = [round(v * s) for v, s in zip(
+        mobile.map_crop((left / 1920, top / 1080, (right - left) / 1920, (bottom - top) / 1080)),
+        (1920, 1080, 1920, 1080),
+    )]
+    return x, y, x + w, y + h
+
+
+def _detect_in_game_title(image):
+    """只读识别差分宇宙局内标题。命中则返回规范化文本，否则 None。不点击。"""
+    from module.ocr import ocr
+
+    crop_box = _in_game_title_crop()
+    try:
+        crop_pil = image.crop(crop_box)
+        gray = cv2.cvtColor(np.asarray(crop_pil), cv2.COLOR_RGB2GRAY)
+        if float(gray.std()) < 8.0:
+            return None
+    except Exception:
+        return None
+    try:
+        lines = ocr.recognize_multi_lines(crop_pil) or ()
+    except RunStopRequested:
+        raise
+    except Exception as error:
+        log.debug(f"ADB 局内标题探测 OCR 不可用：{error}")
+        return None
+    if not isinstance(lines, (list, tuple)):
+        return None
+    for item in lines:
+        if not isinstance(item, (list, tuple)) or len(item) < 2:
+            continue
+        rec = item[1]
+        if not isinstance(rec, (list, tuple)) or len(rec) < 2:
+            continue
+        text, confidence = rec[0], rec[1]
+        try:
+            if float(confidence) < _IN_GAME_TITLE_OCR_CONFIDENCE:
+                continue
+        except (TypeError, ValueError):
+            continue
+        normalized = "".join(str(text).split())
+        if any(title in normalized for title in _IN_GAME_TITLE_TEXTS):
+            return next(title for title in _IN_GAME_TITLE_TEXTS if title in normalized)
+    return None
+
+
+def _ready_from_in_game_title(image, cloud=None):
+    """局内标题命中时视为游戏已可操作。返回值约定与 wait_for_game 一致。"""
+    title = _detect_in_game_title(image)
+    if not title:
+        return None
+    log.info(f"ADB 启动检测到局内界面「{title}」，视为游戏已就绪")
+    if cloud:
+        cloud.game_frame_seen()
+    return "in_game"
+
+
 class ProcessFreezeTracker:
     """轻量双时钟守护心跳：区分「进程被系统后台冻结」与「正常慢请求」。"""
 
@@ -1020,7 +1093,7 @@ def _rescue_ready_screen_after_freeze(controller, cloud):
                 if cloud:
                     cloud.game_frame_seen()
                 return screen.current_screen
-    return None
+    return _ready_from_in_game_title(image, cloud)
 
 
 def wait_for_game(
@@ -1069,6 +1142,7 @@ def wait_for_game(
     next_enter = 0.0
     next_recovery = 0.0
     next_full_screen_scan = 0.0
+    next_in_game_scan = 0.0
     active_poll_seconds = 0.0
     grace_granted = False
 
@@ -1110,6 +1184,11 @@ def wait_for_game(
                             candidate_screens=("main",),
                         ):
                             return screen.current_screen
+                    if now >= next_in_game_scan:
+                        next_in_game_scan = now + 1.0
+                        ready = _ready_from_in_game_title(image, cloud)
+                        if ready:
+                            return ready
                     point = None
                     if now >= next_enter:
                         point = _match(image, "click_enter", templates["click_enter"])
@@ -1146,6 +1225,9 @@ def wait_for_game(
                                     allow_text_fallback=True,
                                 ):
                                     return screen.current_screen
+                            ready = _ready_from_in_game_title(image, cloud)
+                            if ready:
+                                return ready
                         if login_prompt_watch.handle(image, now, controller, inputs, deadline):
                             enter_watch.reset()
                             render_watch.reset()
