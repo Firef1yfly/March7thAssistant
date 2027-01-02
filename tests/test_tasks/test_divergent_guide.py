@@ -218,6 +218,50 @@ def test_last_escape_can_return_to_equation(game):
     assert auto.find_element.call_args.args[0] == "选择方程"
 
 
+def _stub_start_aftermath(monkeypatch):
+    task.cfg.weekly_divergent_timestamp = 0
+    task.cfg.refresh_hour = 4
+    task.cfg.weekly_divergent_bonus_enable = False
+    monkeypatch.setattr(task.Date, "is_next_mon_x_am", Mock(return_value=False))
+    monkeypatch.setattr(task.Base, "send_notification_with_screenshot", Mock())
+
+
+def test_looks_in_progress_uses_title_or_stage_icon(game):
+    obj, auto = game
+    auto.find_element.side_effect = [True]
+    assert obj._looks_in_progress() is True
+    auto.find_element.side_effect = [False, True]
+    assert obj._looks_in_progress() is True
+    auto.find_element.side_effect = [False, False]
+    assert obj._looks_in_progress() is False
+
+
+def test_start_takes_over_when_in_progress_title_is_visible(game, monkeypatch):
+    obj, auto = game
+    _stub_start_aftermath(monkeypatch)
+    auto.find_element.side_effect = [True]
+    obj.loop = Mock(return_value=True)
+    obj.run = Mock(return_value=True)
+    obj.get_reward = Mock(return_value=False)
+
+    assert obj.start() is True
+    obj.loop.assert_called_once_with()
+    obj.run.assert_not_called()
+
+
+def test_start_does_not_take_over_homepage_or_mode_select(game, monkeypatch):
+    obj, auto = game
+    _stub_start_aftermath(monkeypatch)
+    auto.find_element.return_value = False
+    obj.loop = Mock(return_value=True)
+    obj.run = Mock(return_value=True)
+    obj.get_reward = Mock(return_value=False)
+
+    assert obj.start("cycle") is True
+    obj.run.assert_called_once_with("cycle")
+    obj.loop.assert_not_called()
+
+
 @pytest.mark.parametrize("change", ["title", "layout", "card", "book", "quality"])
 def test_screen_changes_during_card_recognition(game, monkeypatch, change):
     obj, auto = game

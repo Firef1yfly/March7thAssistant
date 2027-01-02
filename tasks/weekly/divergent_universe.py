@@ -71,7 +71,26 @@ class DivergentUniverse:
         cfg.set_values(values)
         return counts
 
+    _IN_PROGRESS_TITLES = (
+        "欢愉假面", "选择方程", "选择祝福", "选择奇物", "丢弃奇物", "奇物损毁",
+        "愿力满盈", "选择下一站", "事件", "选择站点卡", "存档管理", "混沌药箱", "人才管理阶段",
+    )
+
+    def _looks_in_progress(self) -> bool:
+        """只读判断当前是否已在差分宇宙局内。首页/模式选择不含这些标题与位面图标。"""
+        auto.take_screenshot()
+        title_crop = (96 / 1920, 63 / 1080, 142 / 1920, 34 / 1080)
+        if auto.find_element(self._IN_PROGRESS_TITLES, "text", crop=title_crop, include=True, take_screenshot=False):
+            return True
+        return bool(auto.find_element(
+            "./assets/images/screen/divergent_universe/stage.png",
+            "image", 0.9, crop=(33 / 1920, 52 / 1080, 68 / 1920, 60 / 1080), take_screenshot=False,
+        ))
+
     def start(self, universe_type: Optional[Literal["normal", "cycle"]] = None, *, resume: bool = False) -> bool:
+        if not resume and self._looks_in_progress():
+            log.info("检测到差分宇宙进行中界面，改为接管当前对局")
+            resume = True
         log.hr('接管差分宇宙' if resume else '准备差分宇宙', '0')
         # 中途接管只是不重新开局：打完和运行一次一样领奖、核对本周积分。
         success = self.loop() if resume else self.run(universe_type)
