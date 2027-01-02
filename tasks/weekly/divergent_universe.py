@@ -1270,7 +1270,15 @@ class DivergentUniverse:
             confirm = (895 / 1920, 942 / 1080, 368 / 1920, 62 / 1080)
         else:
             confirm = (1620 / 1920, 931 / 1080, 170 / 1920, 69 / 1080)
-        if not auto.click_element("确认", "text", max_retries=5, crop=confirm, include=True):
+        if mobile.is_mobile():
+            # 移动端按钮位置与 PC 不同 先在底部按整词找「确认」，找不到再用原裁剪
+            confirmed = auto.click_element("确认", "text", max_retries=2, retry_delay=0.5,
+                                           crop=(0.0, 0.80, 1.0, 0.20), include=False)
+            if not confirmed:
+                confirmed = auto.click_element("确认", "text", max_retries=5, crop=confirm, include=True)
+        else:
+            confirmed = auto.click_element("确认", "text", max_retries=5, crop=confirm, include=True)
+        if not confirmed:
             log.warning(f"{title}未能点击确认，等待重新识别")
         time.sleep(2)
 
