@@ -28,6 +28,7 @@ from module.config import cfg
 from module.config.platform import (
     ProfileAssetNotFoundError, TouchProfileInputError, get_control_backend, get_ui_profile, is_touch_device,
 )
+from module import mobile
 from module.localization import get_raw_instance_names, tr
 from module.ocr import ocr
 from utils.pause import pause_ctl
@@ -1156,6 +1157,10 @@ class Screen(metaclass=SingletonMeta):
         """
         执行从当前界面到下一个界面的切换操作，并处理重试逻辑
         """
+        if (mobile.is_mobile() and current_screen == "menu"
+                and next_screen in ("bag_relicset", "bag_consumables", "bag_lc", "configure_team")):
+            auto.mouse_drag(1440, 850, 1440, 450)
+            time.sleep(0.5)
         operations = self.get_operations(current_screen, next_screen)
         timeout_operations = self.get_timeout_operations(current_screen, next_screen)
         succeeded = self.perform_operations(operations)

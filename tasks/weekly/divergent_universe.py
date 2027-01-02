@@ -6,6 +6,7 @@ from module.automation.background_input import BackgroundInputDeadlineExceeded
 from module.automation.input_base import input_deadline_reached, observe_input_dispatch
 from module.config import cfg
 from module.config.platform import get_control_backend
+from module import mobile
 from module.logger import log
 from module.automation.screenshot import Screenshot
 from module.notification.notification import NotificationLevel
@@ -1538,7 +1539,7 @@ class DivergentUniverse:
             time.sleep(2)
             return False
 
-        slot_ys = (240, 372, 503, 634)
+        slot_ys = tuple(mobile.layout("divergent_save_slot_ys", (240, 372, 503, 634)))
         empty_icon = "./assets/images/screen/divergent_universe/empty_save_slot.png"
 
         for index, y in enumerate(slot_ys):

@@ -1034,6 +1034,8 @@ class AdbGameController(GameControllerBase):
     def capture_frame(self, crop=(0, 0, 1, 1), *, prefer_frame=True, fresh=False, health_deadline=None,
                       capture_deadline=None) -> FrameCapture:
         """截图等待暂时无帧时返回 False，断线和登录中断立即抛出 AdbError。"""
+        from module.mobile import map_crop
+        crop = map_crop(crop)
         with self._lock:
             if self._failure:
                 raise self._failure

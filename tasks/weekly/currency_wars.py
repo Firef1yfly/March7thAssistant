@@ -16,6 +16,7 @@ from module.automation.automation import screenshot_retry_timeout
 from module.automation.input_base import GameWindowLost, input_wait_limit, observe_input_dispatch
 from module.config import cfg
 from module.config.platform import get_ui_profile
+from module.mobile import is_mobile
 from module.logger import log
 from module.notification.notification import NotificationLevel
 from module.screen import screen
@@ -28,6 +29,7 @@ from tasks.weekly.currency_wars_equipment import (
     a820_reward_score, equipment_order,
 )
 from tasks.weekly import currency_wars_ui as ui
+from tasks.weekly import currency_wars_mobile as mobile_ui
 from tasks.weekly.currency_wars_ui import Page
 from tasks.weekly.weekly_reward import claim_weekly_reward
 from utils.date import Date
@@ -406,7 +408,7 @@ class CurrencyWars:
         except Exception as error:
             raise CurrencyWarsReadTimeout(f"OCR 识别失败：{error}") from error
         recognized = perf_counter()
-        frame = ui.Frame.from_ocr(auto.screenshot, auto.ocr_result)
+        frame = (mobile_ui.frame_from_ocr if is_mobile() else ui.Frame.from_ocr)(auto.screenshot, auto.ocr_result)
         frame.a820 = bool(self.lineup and self.lineup.a820)
         if frame.dance_overlay:
             frame.dance_observation = f"截图 {captured - started:.2f} 秒，OCR {recognized - captured:.2f} 秒"
@@ -548,7 +550,7 @@ class CurrencyWars:
                 raise CurrencyWarsActionUnready("当前画面无法确认只开启游戏自动战斗")
         elif frame.page in (Page.BATTLE, Page.CONFLICT, Page.UNKNOWN):
             raise CurrencyWarsActionUnready("当前画面不允许发送战前输入")
-        x, y = point
+        x, y = mobile_ui.to_screen(frame, point)
         pos = auto.find_element((x / 1920, y / 1080, 0, 0), "crop",
                                 take_screenshot=False, need_ocr=False)
         if pos is None:
@@ -560,6 +562,7 @@ class CurrencyWars:
         self._check_budget()
         if frame is not self.frame or frame.page != page:
             raise CurrencyWarsActionUnready("未确认备战棋盘，取消拖动")
+        start, end = mobile_ui.to_screen(frame, start), mobile_ui.to_screen(frame, end)
         src = start[0] / 1920, start[1] / 1080
         dst = end[0] / 1920, end[1] / 1080
         rest = POINTER_REST[0] / 1920, POINTER_REST[1] / 1080
@@ -3430,6 +3433,9 @@ class CurrencyWars:
             if current and current.page == Page.DETAIL and current.stage == stage:
                 return self._close_detail(current)
             return self._recover_equipment_menu(stage)
+        if is_mobile() and frame.page == Page.EQUIPMENT:
+            time.sleep(0.25)
+            frame = self._observe()
         return frame
 
     def _equip_once(self, frame, slot, *, preferred=None):
@@ -5525,6 +5531,11 @@ class CurrencyWars:
                 return self._recover_halo_identity(self.frame, scores, str(error))
             if frame.page != Page.HALO:
                 return frame
+        if is_mobile() and frame.page == Page.HALO:
+            time.sleep(0.35)
+            settled = self._observe()
+            if settled.page == Page.HALO:
+                frame = settled
         self.halo_candidate = replace(selection, selected_face=frame.crop(ui.HALO_TARGET_FACE).copy())
         return frame
 
@@ -7431,8 +7442,10 @@ class CurrencyWars:
                 except Exception as error:
                     log.warning(f"饰品提取滑块释放失败：{error}")
                     released = False
-            if moved and released and auto.click_element(
-                    "./assets/images/zh_CN/base/confirm.png", "image", 0.9, max_retries=10):
+            # 移动端数量弹窗的「确认」没有 ✓ 图标，按文字识别
+            confirm = (("确认", "text", None, 10, (990 / 1920, 760 / 1080, 465 / 1920, 85 / 1080)) if is_mobile()
+                       else ("./assets/images/zh_CN/base/confirm.png", "image", 0.9, 10))
+            if moved and released and auto.click_element(*confirm):
                 log.info("饰品提取完成，返回主界面")
                 time.sleep(1)
                 auto.press_key("esc")
