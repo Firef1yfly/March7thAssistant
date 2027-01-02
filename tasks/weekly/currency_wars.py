@@ -1352,8 +1352,18 @@ class CurrencyWars:
         )
 
     @staticmethod
+    def _looks_in_progress(frame):
+        """局内备战/战斗等已开局画面。首页、模式菜单和职级页不含这些锚点。"""
+        if frame.page in ACTIVE_PAGES:
+            return True
+        if frame.page != Page.UNKNOWN:
+            return False
+        return bool(frame.stage and frame.find("备战阶段", area=ui.BOARD_STAGE)
+                    and frame.find("商店", area=ui.BOARD_SHOP) and frame.board_advance)
+
+    @staticmethod
     def _can_take_over(frame, *, resume):
-        return resume and frame.page in ACTIVE_PAGES
+        return resume and (frame.page in ACTIVE_PAGES or CurrencyWars._looks_in_progress(frame))
 
     def _enter_with_recovery(self, frame, *, resume, weekly_entry=False):
         self._start_match_sent = False
@@ -7266,6 +7276,9 @@ class CurrencyWars:
         try:
             with screenshot_retry_timeout(CAPTURE_SECONDS):
                 frame = self._observe()
+                if not resume and is_mobile() and self._looks_in_progress(frame):
+                    log.info("检测到货币战争进行中界面，改为接管当前对局")
+                    resume = True
                 if (resume and self.lineup and self.lineup.a820
                         and (frame.page in (Page.BOARD, Page.INVENTORY_CRAFT, Page.HALO, Page.SHOP, Page.PREP_COLLAPSED)
                              or mode == "normal" and self._a820_final_fortune_reward(frame)

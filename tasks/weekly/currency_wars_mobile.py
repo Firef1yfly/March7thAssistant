@@ -42,7 +42,23 @@ class MobileFrame(ui.Frame):
         # 结束对局后先闪过一帧淡出中的首页，随后才是结算页，不能当作已回到首页
         if page == ui.Page.HOME and self.pixels.mean() < HOME_MIN_BRIGHTNESS:
             return ui.Page.UNKNOWN
+        if page == ui.Page.UNKNOWN and self._looks_like_prep_board():
+            return ui.Page.BOARD
         return page
+
+    def _looks_like_prep_board(self):
+        """棋盘 remap 未激活时，前后台标签对不上 PC 判定区，但备战顶栏和出战/商店仍可读。"""
+        if not self.stage or not self.find("备战阶段", area=ui.BOARD_STAGE):
+            return False
+        if self.shop_open or self.combat_buttons or self.preparation_banner:
+            return False
+        if not self.find("商店", area=ui.BOARD_SHOP) or self.board_advance is None:
+            return False
+        front = self.find("前台区域", contains=True)
+        back = self.find("后台区域", contains=True)
+        if front is None or back is None:
+            return False
+        return 250 <= front.point[1] <= 430 and 520 <= back.point[1] <= 700 and front.point[1] < back.point[1]
 
     def claim_available(self):
         available = super().claim_available()

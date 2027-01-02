@@ -46,3 +46,24 @@ def test_mobile_frame_blank_zone():
     f = frame(("购买经验", 130, 835), ("商店", 1780, 980))
     blank = f.crop((1645, 520, 1920, 720))
     assert blank.size == 0 or blank.max() == 0
+
+
+def test_unmapped_prep_board_falls_back_to_board_page():
+    f = frame(
+        ("备战阶段", 516, 32), ("1-1", 516, 71), ("前台区域", 966, 360),
+        ("后台区域", 966, 607), ("出战", 1792, 722), ("商店", 1623, 981),
+        ("购买经验", 297, 862),
+    )
+    assert f.page == ui.Page.BOARD
+    assert f.stage == "1-1"
+    assert f.board_advance.text == "出战"
+
+
+def test_homepage_and_offset_front_only_are_not_prep_board():
+    home = frame(("入画奇航", 180, 150), ("开始「货币战争」", 1520, 974))
+    assert home.page == ui.Page.HOME
+    incomplete = frame(
+        ("备战阶段", 516, 32), ("1-1", 516, 71), ("前台区域", 966, 360),
+        ("商店", 1623, 981), ("出战", 1792, 722),
+    )
+    assert incomplete.page == ui.Page.UNKNOWN
