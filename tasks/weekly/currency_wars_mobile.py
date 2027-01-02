@@ -47,18 +47,18 @@ class MobileFrame(ui.Frame):
         return page
 
     def _looks_like_prep_board(self):
-        """棋盘 remap 未激活时，前后台标签对不上 PC 判定区，但备战顶栏和出战/商店仍可读。"""
+        """棋盘 remap 未激活或局部 OCR 漏读时，用备战顶栏、出战按钮和已有棋盘字段兜底。"""
         if not self.stage or not self.find("备战阶段", area=ui.BOARD_STAGE):
             return False
         if self.shop_open or self.combat_buttons or self.preparation_banner:
             return False
-        if not self.find("商店", area=ui.BOARD_SHOP) or self.board_advance is None:
+        if self.board_advance is None:
             return False
         front = self.find("前台区域", contains=True)
         back = self.find("后台区域", contains=True)
-        if front is None or back is None:
-            return False
-        return 250 <= front.point[1] <= 430 and 520 <= back.point[1] <= 700 and front.point[1] < back.point[1]
+        if front is not None and back is not None:
+            return 250 <= front.point[1] <= 430 and 520 <= back.point[1] <= 700 and front.point[1] < back.point[1]
+        return bool(self._board_rows_visible() or self.capacity is not None or self.field_slots())
 
     def claim_available(self):
         available = super().claim_available()

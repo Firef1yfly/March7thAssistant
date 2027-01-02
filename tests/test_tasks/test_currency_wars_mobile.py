@@ -67,3 +67,14 @@ def test_homepage_and_offset_front_only_are_not_prep_board():
         ("商店", 1623, 981), ("出战", 1792, 722),
     )
     assert incomplete.page == ui.Page.UNKNOWN
+
+
+def test_prep_board_fallback_without_shop_label():
+    """run6-56 真机帧：商店被 OCR 漏读，但备战顶栏/出战/卡位都正常，仍判 BOARD。"""
+    f = frame(
+        ("备战阶段", 515, 30), ("1-1", 514, 69), ("前台区域", 972, 302),
+        ("后台区域", 973, 576), ("出战", 1792, 721), ("出售", 120, 834),
+        ("购买经验", 132, 835),
+    )
+    assert f.page == ui.Page.BOARD
+    assert f.board_advance.text == "出战"
