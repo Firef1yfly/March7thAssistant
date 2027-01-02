@@ -963,3 +963,37 @@ def test_wait_for_game_does_not_treat_unrelated_ocr_as_in_game(startup_game, mon
 
     assert failed.value.code == "game_start_timeout"
     assert game.inputs == []
+
+
+def test_wait_for_game_treats_divergent_stage_icon_as_ready(startup_game, monkeypatch):
+    from module.game import adb_ready as startup
+
+    game = startup_game(state="stream", cloud_client=False)
+    textured = _textured_frame()
+    seen = []
+
+    def capture_hud(**_kwargs):
+        game.samples += 1
+        game.now += 0.05
+        return textured, (0, 0, 1280, 720), 1
+
+    game.controller.capture_frame = capture_hud
+    monkeypatch.setattr(startup, "_detect_in_game_title", lambda _image: None)
+
+    def fake_stage(image):
+        seen.append(getattr(image, "size", None))
+        return True
+
+    monkeypatch.setattr(startup, "_detect_divergent_stage_icon", fake_stage)
+
+    ready = game.startup.wait_for_game(game.controller, 8)
+
+    assert ready == "in_game"
+    assert game.inputs == []
+    assert seen and all(size == (1280, 720) for size in seen)
+
+
+def test_detect_divergent_stage_icon_rejects_unrelated_texture():
+    from module.game.adb_ready import _detect_divergent_stage_icon
+
+    assert _detect_divergent_stage_icon(_textured_frame()) is False

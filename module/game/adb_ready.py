@@ -111,6 +111,9 @@ _IN_GAME_TITLE_TEXTS = (
 )
 _IN_GAME_TITLE_CROP_PC = (96, 63, 238, 97)
 _IN_GAME_TITLE_OCR_CONFIDENCE = 0.65
+_IN_GAME_STAGE_CROP_PC = (33, 52, 68, 60)
+_IN_GAME_STAGE_TEMPLATE = "./assets/images/screen/divergent_universe/stage.png"
+_IN_GAME_STAGE_THRESHOLD = 0.9
 # 进程后台冻结监测与解冻有界抢救参数。
 _FREEZE_HEARTBEAT_INTERVAL = 2.0
 _FREEZE_GAP_THRESHOLD = 15.0
@@ -857,19 +860,24 @@ def _is_black_frame(image):
     return extrema[1] <= 16
 
 
-def _in_game_title_crop():
-    """返回差分宇宙局内标题的像素裁剪框 (left, top, right, bottom)。"""
+def _mapped_pc_crop(left, top, width, height):
+    """PC 像素裁剪 (x, y, w, h) 转当前界面的 (left, top, right, bottom)。"""
     from module.config.platform import is_mobile
     from module import mobile
 
-    left, top, right, bottom = _IN_GAME_TITLE_CROP_PC
     if not is_mobile():
-        return left, top, right, bottom
+        return left, top, left + width, top + height
     x, y, w, h = [round(v * s) for v, s in zip(
-        mobile.map_crop((left / 1920, top / 1080, (right - left) / 1920, (bottom - top) / 1080)),
+        mobile.map_crop((left / 1920, top / 1080, width / 1920, height / 1080)),
         (1920, 1080, 1920, 1080),
     )]
     return x, y, x + w, y + h
+
+
+def _in_game_title_crop():
+    """返回差分宇宙局内标题的像素裁剪框 (left, top, right, bottom)。"""
+    left, top, right, bottom = _IN_GAME_TITLE_CROP_PC
+    return _mapped_pc_crop(left, top, right - left, bottom - top)
 
 
 def _detect_in_game_title(image):
@@ -911,12 +919,41 @@ def _detect_in_game_title(image):
     return None
 
 
+def _detect_divergent_stage_icon(image):
+    """只读匹配差分宇宙位面退出图标。3D 探索 HUD 没有局内标题，但该图标稳定。"""
+    from module.config.platform import is_mobile
+    from module import mobile
+
+    left, top, width, height = _IN_GAME_STAGE_CROP_PC
+    x1, y1, x2, y2 = _mapped_pc_crop(left, top, width, height)
+    if is_mobile():
+        template = mobile.read_template(_IN_GAME_STAGE_TEMPLATE)
+        scale = mobile.template_scales(_IN_GAME_STAGE_TEMPLATE)[0]
+        threshold = mobile.template_threshold(_IN_GAME_STAGE_TEMPLATE, _IN_GAME_STAGE_THRESHOLD, False, scale)
+    else:
+        template = ImageUtils.read_image(_IN_GAME_STAGE_TEMPLATE)
+        threshold = _IN_GAME_STAGE_THRESHOLD
+    if template is None:
+        return False
+    try:
+        crop = cv2.cvtColor(np.asarray(image.crop((x1, y1, x2, y2))), cv2.COLOR_RGB2BGR)
+    except Exception:
+        return False
+    if crop.shape[0] < template.shape[0] or crop.shape[1] < template.shape[1]:
+        return False
+    score, _ = ImageUtils.scale_and_match_template(crop, template)
+    return float(score) >= float(threshold)
+
+
 def _ready_from_in_game_title(image, cloud=None):
-    """局内标题命中时视为游戏已可操作。返回值约定与 wait_for_game 一致。"""
+    """局内标题或位面 HUD 命中时视为游戏已可操作。不点击。"""
     title = _detect_in_game_title(image)
-    if not title:
+    if title:
+        log.info(f"ADB 启动检测到局内界面「{title}」，视为游戏已就绪")
+    elif _detect_divergent_stage_icon(image):
+        log.info("ADB 启动检测到差分宇宙位面界面，视为游戏已就绪")
+    else:
         return None
-    log.info(f"ADB 启动检测到局内界面「{title}」，视为游戏已就绪")
     if cloud:
         cloud.game_frame_seen()
     return "in_game"
