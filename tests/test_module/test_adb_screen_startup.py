@@ -997,3 +997,34 @@ def test_detect_divergent_stage_icon_rejects_unrelated_texture():
     from module.game.adb_ready import _detect_divergent_stage_icon
 
     assert _detect_divergent_stage_icon(_textured_frame()) is False
+
+
+def test_wait_for_game_treats_currency_wars_prep_as_ready(startup_game, monkeypatch):
+    import module.ocr
+    from module.game.adb_ready import _CURRENCY_WARS_STAGE_CROP_PC
+
+    game = startup_game(state="stream", cloud_client=False)
+    textured = _textured_frame()
+    crop_size = (
+        _CURRENCY_WARS_STAGE_CROP_PC[2],
+        _CURRENCY_WARS_STAGE_CROP_PC[3],
+    )
+
+    def capture_prep(**_kwargs):
+        game.samples += 1
+        game.now += 0.05
+        return textured, (0, 0, 1280, 720), 1
+
+    game.controller.capture_frame = capture_prep
+    monkeypatch.setattr(
+        module.ocr.ocr, "recognize_multi_lines",
+        lambda img: (
+            [([(0, 0), (80, 0), (80, 20), (0, 20)], ("备战阶段", 0.99))]
+            if getattr(img, "size", None) == crop_size else []
+        ),
+    )
+
+    ready = game.startup.wait_for_game(game.controller, 8)
+
+    assert ready == "in_game"
+    assert game.inputs == []

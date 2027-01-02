@@ -114,6 +114,8 @@ _IN_GAME_TITLE_OCR_CONFIDENCE = 0.65
 _IN_GAME_STAGE_CROP_PC = (33, 52, 68, 60)
 _IN_GAME_STAGE_TEMPLATE = "./assets/images/screen/divergent_universe/stage.png"
 _IN_GAME_STAGE_THRESHOLD = 0.9
+# 货币战争备战顶栏（ui.BOARD_STAGE）。强杀重启会直接停在 1-1 棋盘。
+_CURRENCY_WARS_STAGE_CROP_PC = (226, 25, 332, 97)
 # 进程后台冻结监测与解冻有界抢救参数。
 _FREEZE_HEARTBEAT_INTERVAL = 2.0
 _FREEZE_GAP_THRESHOLD = 15.0
@@ -945,13 +947,54 @@ def _detect_divergent_stage_icon(image):
     return float(score) >= float(threshold)
 
 
+def _detect_currency_wars_prep(image):
+    """只读识别货币战争备战顶栏。不点击、不依赖棋盘 remap。"""
+    from module.ocr import ocr
+
+    left, top, width, height = _CURRENCY_WARS_STAGE_CROP_PC
+    crop_box = _mapped_pc_crop(left, top, width, height)
+    try:
+        crop_pil = image.crop(crop_box)
+        gray = cv2.cvtColor(np.asarray(crop_pil), cv2.COLOR_RGB2GRAY)
+        if float(gray.std()) < 8.0:
+            return False
+    except Exception:
+        return False
+    try:
+        lines = ocr.recognize_multi_lines(crop_pil) or ()
+    except RunStopRequested:
+        raise
+    except Exception as error:
+        log.debug(f"ADB 货币战争备战探测 OCR 不可用：{error}")
+        return False
+    if not isinstance(lines, (list, tuple)):
+        return False
+    for item in lines:
+        if not isinstance(item, (list, tuple)) or len(item) < 2:
+            continue
+        rec = item[1]
+        if not isinstance(rec, (list, tuple)) or len(rec) < 2:
+            continue
+        text, confidence = rec[0], rec[1]
+        try:
+            if float(confidence) < _IN_GAME_TITLE_OCR_CONFIDENCE:
+                continue
+        except (TypeError, ValueError):
+            continue
+        if "备战阶段" in "".join(str(text).split()):
+            return True
+    return False
+
+
 def _ready_from_in_game_title(image, cloud=None):
-    """局内标题或位面 HUD 命中时视为游戏已可操作。不点击。"""
+    """局内标题、位面 HUD 或货币战争备战顶栏命中时视为游戏已可操作。不点击。"""
     title = _detect_in_game_title(image)
     if title:
         log.info(f"ADB 启动检测到局内界面「{title}」，视为游戏已就绪")
     elif _detect_divergent_stage_icon(image):
         log.info("ADB 启动检测到差分宇宙位面界面，视为游戏已就绪")
+    elif _detect_currency_wars_prep(image):
+        log.info("ADB 启动检测到货币战争备战界面，视为游戏已就绪")
     else:
         return None
     if cloud:
