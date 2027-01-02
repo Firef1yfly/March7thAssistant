@@ -204,6 +204,9 @@ public final class DeviceService implements Watchdog.Host {
                     return new Message(cancelSdkExit(session, header));
                 case "screen_power":
                     return new Message(screenPower(header));
+                case "strict_panel_off":
+                    sideEffects.setStrictPanelOff(header.optBoolean("enabled", true));
+                    return new Message(Message.ok(header));
                 case "keep_awake":
                     sideEffects.setKeepAwake(header.getBoolean("on"));
                     return new Message(Message.ok(header).put("keep_awake", sideEffects.keepAwakeStatus()));
@@ -266,7 +269,7 @@ public final class DeviceService implements Watchdog.Host {
         out.put("encodings", new JSONArray(java.util.Arrays.asList(
                 FrameEncoder.RGBA, FrameEncoder.RGB, FrameEncoder.RGB_ZLIB, FrameEncoder.RGBA_ZLIB)));
         out.put("features", new JSONArray(java.util.Arrays.asList(
-                "screen_power", "mute", "stop_app", "events", "focus", "frame_after_ns", "keep_awake", "auto_wake",
+                "screen_power", "strict_panel_off", "mute", "stop_app", "events", "focus", "frame_after_ns", "keep_awake", "auto_wake",
                 "startup_snapshot", "display_focus_recovery", "clipboard", "multiple_main_activities",
                 "sdk_exit_recovery", "game_exit_diagnostics", "launch_user", "stale_hidden_task_recovery",
                 "cloud_cold_start", "sdk_virtual_manual_timeout")));

@@ -135,6 +135,7 @@ final class SideEffects {
     private final Object wakeSignal = new Object();
 
     private boolean panelOff;
+    private boolean strictPanelOff;
     private boolean panelRestorePending;
     private boolean panelOffWakeLockHeld;
     private PanelPower panelPower;
@@ -200,8 +201,19 @@ final class SideEffects {
      * 开关实体面板。关闭期间系统保持唤醒：每隔几秒重置一次息屏计时，
      * 因为系统一旦休眠，虚拟屏里的游戏就收不到触摸了。
      */
+    synchronized void setStrictPanelOff(boolean enabled) {
+        strictPanelOff = enabled;
+    }
+
+    synchronized boolean strictPanelOff() {
+        return strictPanelOff;
+    }
+
     synchronized void setPanel(boolean on) throws CommandException {
         requireOpen();
+        if (on && strictPanelOff) {
+            return;
+        }
         if (on ? !panelRestorePending : panelOff) {
             return;
         }
@@ -445,6 +457,11 @@ final class SideEffects {
             String tripReasonAfter;
             try {
                 boolean dispatched = false;
+                boolean strict = strictPanelOff();
+                if (strict) {
+                    error = "strict_panel_off: auto wake suppressed";
+                    Logger.w(error);
+                } else {
                 try {
                     platform.wakeUp();
                     dispatched = true;
@@ -459,6 +476,7 @@ final class SideEffects {
                                 + "); KEYCODE_WAKEUP failed (" + Logger.describe(keyErr) + ")";
                         Logger.w(error);
                     }
+                }
                 }
 
                 if (dispatched) {
@@ -745,8 +763,14 @@ final class SideEffects {
         keepAwakeRequested = false;
         pendingWakeTrigger = null;
         stopKeepAwake();
+        if (panelOffWakeLockHeld) {
+            platform.releasePanelOffWakeLock();
+            panelOffWakeLockHeld = false;
+        }
         try {
-            setPanel(true);
+            if (!strictPanelOff) {
+                setPanel(true);
+            }
         } catch (CommandException error) {
             Logger.w("cannot restore the panel: " + error.getMessage());
         } finally {

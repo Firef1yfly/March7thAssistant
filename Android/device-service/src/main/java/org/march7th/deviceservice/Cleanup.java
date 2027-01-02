@@ -8,6 +8,7 @@ import org.march7th.deviceservice.core.Logger;
 import org.march7th.deviceservice.protocol.Protocol;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
@@ -98,7 +99,8 @@ public final class Cleanup {
         } catch (IOException e) {
             // 管道异常和正常断开一样处理
         } finally {
-            if (panelOff) {
+            boolean strict = new File("/data/local/tmp/m7a-strict-panel-off").isFile();
+            if (panelOff && !strict) {
                 restorePanel.run();
             }
             try {
